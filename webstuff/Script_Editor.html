@@ -1,0 +1,1126 @@
+﻿<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <link rel="shortcut icon" href="https://www.google.com/images/branding/product/ico/googleg_lodp.ico" type="image/png">
+  <title>Screenplay Editor — Редактор сценариев</title>
+
+  <style>
+    :root {
+      --bg-app: #cbcbcc;
+      --bg-toolbar: #ffffff;
+      --bg-page: #ffffff;
+      --bg-btn: #f8f9fa;
+      --bg-btn-hover: #f1f3f4;
+      --text-main: #1a1a1a;
+      --text-muted: #5f6368;
+      --placeholder-color: #adb5bd;
+      --border-color: #dadce0;
+      --highlight-bg: #e8f0fe;
+      --page-shadow: 0 2px 8px rgba(0, 0, 0, 0.15);
+      --page-width: 816px;
+      --page-height: 1056px;
+      --page-padding-top: 96px;
+      --page-padding-bottom: 96px;
+      --page-padding-left: 144px;
+      --page-padding-right: 96px;
+      --font-script: 'Courier Prime', 'Courier New', Courier, 'Liberation Mono', monospace;
+    }
+
+    body.dark-theme {
+      --bg-app: #121212;
+      --bg-toolbar: #1e1e1e;
+      --bg-page: #1b1b1b;
+      --bg-btn: #2a2a2a;
+      --bg-btn-hover: #353535;
+      --text-main: #e4e6eb;
+      --text-muted: #9aa0a6;
+      --placeholder-color: #55595e;
+      --border-color: #3c4043;
+      --highlight-bg: #2c3e50;
+      --page-shadow: 0 4px 16px rgba(0, 0, 0, 0.6);
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      background-color: var(--bg-app);
+      color: var(--text-main);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      display: flex;
+      flex-direction: column;
+      min-height: 100vh;
+      transition: background-color 0.2s ease, color 0.2s ease;
+    }
+
+    .toolbar {
+      position: sticky;
+      top: 0;
+      z-index: 100;
+      background-color: var(--bg-toolbar);
+      border-bottom: 1px solid var(--border-color);
+      padding: 8px 16px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+      box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
+    }
+
+    .toolbar-group {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      padding-right: 8px;
+    }
+
+    .toolbar-group:last-of-type {
+      border-right: none;
+    }
+
+    .toolbar button, .toolbar select {
+      background: var(--bg-btn);
+      border: 1px solid var(--border-color);
+      border-radius: 4px;
+      padding: 5px 9px;
+      font-size: 13px;
+      cursor: pointer;
+      color: var(--text-main);
+      transition: background-color 0.15s ease;
+    }
+
+    .toolbar button:hover, .toolbar select:hover {
+      background-color: var(--bg-btn-hover);
+    }
+
+    /* Рабочая область с вертикальной стопкой страниц */
+    .workspace {
+      flex: 1;
+      padding: 32px 16px 64px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 28px;
+      overflow-y: auto;
+    }
+
+    #pages-container {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 28px;
+      width: 100%;
+    }
+
+    .page {
+      position: relative;
+      width: 100%;
+      max-width: var(--page-width);
+      height: var(--page-height);
+      background-color: var(--bg-page);
+      box-shadow: var(--page-shadow);
+      padding: var(--page-padding-top) var(--page-padding-right) var(--page-padding-bottom) var(--page-padding-left);
+      font-family: var(--font-script);
+      font-size: 16px;
+      line-height: 1.15;
+      outline: none;
+      overflow: hidden;
+      transition: background-color 0.2s ease;
+	  margin-bottom: 10px;
+    }
+
+    /* Номер страницы в правом верхнем углу (со 2-й страницы по стандарту киноиндустрии) */
+    .page-number {
+      position: absolute;
+      top: 48px;
+      right: 96px;
+      font-family: var(--font-script);
+      font-size: 16px;
+      color: var(--text-muted);
+      user-select: none;
+      pointer-events: none;
+    }
+
+    .page:first-child .page-number {
+      display: none;
+    }
+
+    .sc-element {
+      position: relative;
+      margin-bottom: 12px;
+      min-height: 1.15em;
+      outline: none;
+      word-wrap: break-word;
+    }
+
+    .sc-element:empty::before {
+      content: attr(data-placeholder);
+      color: var(--placeholder-color);
+      font-style: italic;
+      font-weight: normal;
+      pointer-events: none;
+      user-select: none;
+    }
+
+    /* Заголовок сцены */
+    .sc-heading {
+      font-weight: bold;
+      text-transform: uppercase;
+      margin-top: 24px;
+      margin-bottom: 12px;
+    }
+
+    .page > .sc-heading:first-of-type {
+      margin-top: 0;
+    }
+
+    /* Кадр / Ракурс / Вставка */
+    .sc-shot {
+      font-weight: bold;
+      text-transform: uppercase;
+      margin-top: 28px;
+      margin-bottom: 12px;
+    }
+
+    /* Описание действия */
+    .sc-action {
+      width: 100%;
+    }
+
+    /* Имя персонажа */
+    .sc-character {
+      font-weight: bold;
+      text-transform: uppercase;
+      margin-left: 37%;
+      margin-top: 12px;
+      margin-bottom: 0;
+    }
+
+    /* Ремарка */
+    .sc-parenthetical {
+      margin-left: 27%;
+      margin-right: 25%;
+      margin-bottom: 0;
+    }
+	
+	.sc-dialogue + .sc-parenthetical { margin-top: -12px; }
+
+    /* Реплика / Диалог */
+    .sc-dialogue {
+      margin-left: 17%;
+      margin-right: 17%;
+      margin-bottom: 12px;
+    }
+
+    /* Переход */
+    .sc-transition {
+      font-weight: bold;
+      text-transform: uppercase;
+      text-align: right;
+      margin-top: 28px;
+      margin-bottom: 12px;
+    }
+
+    /* Выпадающий список автодополнения */
+    #autocomplete-list {
+      position: fixed;
+      list-style: none;
+      background: var(--bg-toolbar);
+      color: var(--text-main);
+      border: 1px solid var(--border-color);
+      border-radius: 4px;
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.25);
+      max-height: 200px;
+      overflow-y: auto;
+      z-index: 200;
+      font-family: var(--font-script);
+      font-size: 14px;
+      min-width: 200px;
+    }
+
+    #autocomplete-list li {
+      padding: 6px 12px;
+      cursor: pointer;
+    }
+
+    #autocomplete-list li:hover,
+    #autocomplete-list li.is-selected {
+      background-color: var(--highlight-bg);
+    }
+
+    @media print {
+      body, body.dark-theme {
+        background: #ffffff !important;
+        color: #000000 !important;
+      }
+      .toolbar, #autocomplete-list {
+        display: none !important;
+      }
+      .workspace, #pages-container {
+        padding: 0;
+        gap: 0;
+        display: block;
+      }
+      .page {
+        background: #ffffff !important;
+        color: #000000 !important;
+        box-shadow: none;
+        max-width: 100%;
+        height: var(--page-height);
+        page-break-after: always;
+        break-after: page;
+      }
+      .page:last-child {
+        page-break-after: auto;
+        break-after: auto;
+      }
+      .page-number {
+        color: #000000 !important;
+      }
+      .sc-element:empty::before {
+        content: none;
+      }
+    }
+  </style>
+</head>
+<body>
+  <header class="toolbar" role="toolbar" aria-label="Панель инструментов редактора">
+    <div class="toolbar-group">
+      <select id="element-type-select" title="Тип элемента (Tab или Enter на пустой строке)">
+        <option value="sc-heading">Заголовок сцены (ИНТ./НАТ.)</option>
+        <option value="sc-action" selected>Действие</option>
+        <option value="sc-character">Персонаж</option>
+        <option value="sc-parenthetical">Ремарка</option>
+        <option value="sc-dialogue">Реплика</option>
+        <option value="sc-shot">Кадр / Вставка (Shot / Angle)</option>
+        <option value="sc-transition">Переход</option>
+      </select>
+    </div>
+
+    <div class="toolbar-group">
+      <button type="button" id="btn-new" title="Очистить и создать новый сценарий">Новый</button>
+      <button type="button" id="btn-save" title="Сохранить сейчас (Ctrl+S)">Сохранить</button>
+      <button type="button" id="btn-import-fountain" title="Импортировать файл .fountain">Импорт</button>
+      <button type="button" id="btn-export-fountain" title="Скачать сценарий в формате .fountain">Экспорт</button>
+      <button type="button" id="btn-print" title="Печать или сохранение в PDF (Ctrl+P)">PDF</button>
+    </div>
+
+    <button type="button" id="btn-theme" title="Переключить светлую/темную тему">Темная тема</button>
+
+    <input type="file" id="fountain-file-input" accept=".fountain,.txt" hidden>
+
+    <span id="save-status" style="margin-left: auto; font-size: 12px; color: var(--text-muted);">
+      Готов к работе
+    </span>
+  </header>
+
+  <main class="workspace">
+    <div id="pages-container">
+      <article class="page" aria-label="Страница 1">
+        <span class="page-number">1.</span>
+        <div class="sc-element sc-heading" contenteditable="true" data-type="sc-heading" data-placeholder="ИНТ. МЕСТО ДЕЙСТВИЯ - ВРЕМЯ"></div>
+      </article>
+    </div>
+
+    <ul id="autocomplete-list" hidden></ul>
+  </main>
+
+  <template id="sc-element-template">
+    <div class="sc-element sc-action" contenteditable="true" data-type="sc-action" data-placeholder="Описание действия..."></div>
+  </template>
+
+  <script>
+    document.addEventListener('DOMContentLoaded', () => {
+      const STORAGE_KEY = 'youmescript_clone_data_v3';
+      const THEME_KEY = 'youmescript_clone_theme_v1';
+      const AUTOSAVE_INTERVAL_MS = 5 * 60 * 1000;
+
+      // Максимальная рабочая высота контента на странице (1056px - 96px верх - 96px низ = 864px)
+      const MAX_CONTENT_HEIGHT = 864;
+
+      const ELEMENT_TYPES = [
+        'sc-heading',
+        'sc-action',
+        'sc-character',
+        'sc-parenthetical',
+        'sc-dialogue',
+        'sc-shot',
+        'sc-transition'
+      ];
+
+      const PLACEHOLDERS = {
+        'sc-heading': 'ИНТ. МЕСТО ДЕЙСТВИЯ - ВРЕМЯ',
+        'sc-action': 'Описание действия...',
+        'sc-character': 'ИМЯ ПЕРСОНАЖА',
+        'sc-parenthetical': '(ремарка)',
+'sc-dialogue': 'Реплика персонажа...',
+'sc-shot': 'КРУПНО: / ВСТАВКА: / МОНТАЖ:',
+'sc-transition': 'СМЕНА КАДРА:'
+};
+const ENTER_TRANSITIONS = {
+'sc-heading': 'sc-action',
+'sc-action': 'sc-action',
+'sc-character': 'sc-dialogue',
+'sc-parenthetical': 'sc-dialogue',
+'sc-dialogue': 'sc-action',
+'sc-shot': 'sc-action',
+'sc-transition': 'sc-heading'
+};
+const CHAR_EXT_EN = ["(CONT'D)", '(O.S.)', '(V.O.)', '(OFF)', '(PRE-LAP)', '(SUBTITLE)'];
+const CHAR_EXT_RU = ['(ПРОД.)', '(З.К.)', '(О.С.)', '(ТИТР)'];
+const TIME_OF_DAY_RU = ['ДЕНЬ', 'НОЧЬ', 'УТРО', 'ВЕЧЕР', 'СУМЕРКИ', 'РАССВЕТ', 'ПОЗЖЕ', 'НЕПРЕРЫВНО'];
+const TIME_OF_DAY_EN = ['DAY', 'NIGHT', 'MORNING', 'EVENING', 'DUSK', 'DAWN', 'LATER', 'CONTINUOUS', 'MOMENTS LATER'];
+const SCENE_PREFIX_REGEX = new RegExp('^(ИНТ\\.|НАТ\\.|ИНТ\\/НАТ\\.|INT\\.|EXT\\.|INT\\/EXT\\.|I\\/E\\.)\\s*', 'i');
+const pagesContainer = document.getElementById('pages-container');
+const typeSelect = document.getElementById('element-type-select');
+const saveStatus = document.getElementById('save-status');
+const autocompleteList = document.getElementById('autocomplete-list');
+const template = document.getElementById('sc-element-template');
+const fileInput = document.getElementById('fountain-file-input');
+const themeBtn = document.getElementById('btn-theme');
+let activeBlock = null;
+let selectedSuggestionIndex = -1;
+let currentSuggestions = [];
+let isDirty = false;
+let isPaginating = false;
+// --- ТЕМА ОФОРМЛЕНИЯ ---
+function applyTheme(isDark) {
+document.body.classList.toggle('dark-theme', isDark);
+themeBtn.textContent = isDark ? 'Светлая тема' : 'Темная тема';
+try {
+localStorage.setItem(THEME_KEY, isDark ? 'dark' : 'light');
+} catch (err) {}
+}
+themeBtn.addEventListener('click', () => {
+applyTheme(!document.body.classList.contains('dark-theme'));
+});
+try {
+if (localStorage.getItem(THEME_KEY) === 'dark') {
+applyTheme(true);
+}
+} catch (err) {}
+// --- РАБОТА СО СТРАНИЦАМИ И ПАГИНАЦИЯ ---
+function createPageElement(pageNumber) {
+const article = document.createElement('article');
+article.className = 'page';
+article.setAttribute('aria-label', 'Страница ' + pageNumber);
+const numSpan = document.createElement('span');
+numSpan.className = 'page-number';
+numSpan.textContent = pageNumber + '.';
+article.appendChild(numSpan);
+return article;
+}
+function getAllBlocks() {
+return Array.from(pagesContainer.querySelectorAll('.sc-element'));
+}
+function updatePageNumbers() {
+const pages = Array.from(pagesContainer.querySelectorAll('.page'));
+pages.forEach((p, idx) => {
+const num = idx + 1;
+p.setAttribute('aria-label', 'Страница ' + num);
+const span = p.querySelector('.page-number');
+if (span) span.textContent = num + '.';
+});
+}
+// Измерение высоты занятого контента внутри конкретной страницы
+function getPageUsedHeight(pageEl) {
+const blocks = Array.from(pageEl.querySelectorAll('.sc-element'));
+if (blocks.length === 0) return 0;
+const firstBlock = blocks[0];
+const lastBlock = blocks[blocks.length - 1];
+const firstStyle = window.getComputedStyle(firstBlock);
+const lastStyle = window.getComputedStyle(lastBlock);
+const topOffset = firstBlock.offsetTop - (parseFloat(firstStyle.marginTop) || 0);
+const bottomOffset = lastBlock.offsetTop + lastBlock.offsetHeight + (parseFloat(lastStyle.marginBottom) || 0);
+return bottomOffset - topOffset;
+}
+function paginate() {
+if (isPaginating) return;
+isPaginating = true;
+// Сохраняем текущий фокус и позицию курсора перед перестройкой страниц
+const focusedBlock = document.activeElement && document.activeElement.classList.contains('sc-element')
+? document.activeElement
+: null;
+const savedCaretOffset = focusedBlock ? getCaretOffset(focusedBlock) : null;
+let pages = Array.from(pagesContainer.querySelectorAll('.page'));
+if (pages.length === 0) {
+const firstPage = createPageElement(1);
+pagesContainer.appendChild(firstPage);
+pages = [firstPage];
+}
+// Проход 1: Перенос переполняющих блоков вниз на следующие страницы
+for (let i = 0; i < pages.length; i++) {
+const currentPage = pages[i];
+let blocks = Array.from(currentPage.querySelectorAll('.sc-element'));
+while (blocks.length > 1 && getPageUsedHeight(currentPage) > MAX_CONTENT_HEIGHT) {
+let nextPage = pages[i + 1];
+if (!nextPage) {
+nextPage = createPageElement(i + 2);
+pagesContainer.appendChild(nextPage);
+pages.push(nextPage);
+}
+// Берем последний блок текущей страницы
+let blockToMove = blocks[blocks.length - 1];
+// Правило сценарной верстки: не отрывать имя персонажа или ремарку от следующей реплики
+const prevBlock = blocks[blocks.length - 2];
+if (prevBlock && (prevBlock.dataset.type === 'sc-character' || prevBlock.dataset.type === 'sc-parenthetical')) {
+if (blocks.length > 2) {
+blockToMove = prevBlock;
+}
+}
+// Переносим blockToMove (и все, что после него на этой странице) в начало следующей страницы
+const moveIndex = blocks.indexOf(blockToMove);
+const toTransfer = blocks.slice(moveIndex);
+const firstOnNext = nextPage.querySelector('.sc-element');
+toTransfer.forEach(el => {
+if (firstOnNext) {
+nextPage.insertBefore(el, firstOnNext);
+} else {
+nextPage.appendChild(el);
+}
+});
+blocks = Array.from(currentPage.querySelectorAll('.sc-element'));
+}
+}
+// Проход 2: Подтягивание блоков вверх, если на странице освободилось место
+for (let i = 0; i < pages.length - 1; i++) {
+const currentPage = pages[i];
+const nextPage = pages[i + 1];
+while (true) {
+const nextBlocks = Array.from(nextPage.querySelectorAll('.sc-element'));
+if (nextBlocks.length === 0) break;
+const candidate = nextBlocks[0];
+currentPage.appendChild(candidate);
+if (getPageUsedHeight(currentPage) <= MAX_CONTENT_HEIGHT) {
+// Проверяем, не остался ли на currentPage одинокий персонаж в самом низу без реплики
+const currBlocks = Array.from(currentPage.querySelectorAll('.sc-element'));
+const lastCurr = currBlocks[currBlocks.length - 1];
+const remainingNext = Array.from(nextPage.querySelectorAll('.sc-element'));
+if (
+(lastCurr.dataset.type === 'sc-character' || lastCurr.dataset.type === 'sc-parenthetical') &&
+remainingNext.length > 0
+) {
+// Пробуем подтянуть и следующую реплику; если не влезает — возвращаем персонажа обратно
+const nextCandidate = remainingNext[0];
+currentPage.appendChild(nextCandidate);
+if (getPageUsedHeight(currentPage) > MAX_CONTENT_HEIGHT) {
+nextPage.insertBefore(nextCandidate, nextPage.querySelector('.sc-element'));
+nextPage.insertBefore(lastCurr, nextCandidate);
+break;
+}
+}
+} else {
+// Не поместился — возвращаем обратно в начало nextPage
+const firstNext = nextPage.querySelector('.sc-element');
+if (firstNext) {
+nextPage.insertBefore(candidate, firstNext);
+} else {
+nextPage.appendChild(candidate);
+}
+break;
+}
+}
+}
+// Удаляем опустевшие страницы в конце
+pages = Array.from(pagesContainer.querySelectorAll('.page'));
+for (let i = pages.length - 1; i >= 1; i--) {
+if (pages[i].querySelectorAll('.sc-element').length === 0) {
+pages[i].remove();
+}
+}
+updatePageNumbers();
+// Восстанавливаем фокус и курсор, если блок переместился на другую страницу
+if (focusedBlock && document.activeElement !== focusedBlock) {
+focusedBlock.focus();
+if (savedCaretOffset !== null) {
+setCaretOffset(focusedBlock, savedCaretOffset);
+}
+}
+isPaginating = false;
+}
+// --- АВТОМАТИЧЕСКАЯ ЗАГЛАВНАЯ БУКВА В НОВОМ ПРЕДЛОЖЕНИИ ---
+function getCaretOffset(element) {
+const selection = window.getSelection();
+if (!selection || selection.rangeCount === 0) return 0;
+const range = selection.getRangeAt(0);
+const preRange = range.cloneRange();
+preRange.selectNodeContents(element);
+preRange.setEnd(range.endContainer, range.endOffset);
+return preRange.toString().length;
+}
+function setCaretOffset(element, offset) {
+const selection = window.getSelection();
+const range = document.createRange();
+let currentOffset = 0;
+function traverse(node) {
+if (node.nodeType === Node.TEXT_NODE) {
+const nextOffset = currentOffset + node.length;
+if (offset <= nextOffset) {
+range.setStart(node, Math.max(0, offset - currentOffset));
+range.collapse(true);
+return true;
+}
+currentOffset = nextOffset;
+} else {
+for (let i = 0; i < node.childNodes.length; i++) {
+if (traverse(node.childNodes[i])) return true;
+}
+}
+return false;
+}
+if (!traverse(element)) {
+range.selectNodeContents(element);
+range.collapse(false);
+}
+selection.removeAllRanges();
+selection.addRange(range);
+}
+function applySentenceCase(block) {
+const type = block.dataset.type;
+// Применяем для действия, реплики и ремарки (остальные и так в UPPERCASE через CSS)
+if (type !== 'sc-action' && type !== 'sc-dialogue') {
+return;
+}
+const text = block.textContent;
+if (!text) return;
+// 1. Первая буква в начале строки (после возможных пробелов или открывающей скобки/кавычки)
+// 2. Первая буква после конца предложения (. ! ? …) и пробела
+const transformed = text.replace(
+/(^[\s(«"']*|[.!?…]+[\s)»"']+)([a-zа-яё])/g,
+(match, prefix, letter) => prefix + letter.toUpperCase()
+);
+if (transformed !== text) {
+const caretPos = getCaretOffset(block);
+block.textContent = transformed;
+setCaretOffset(block, caretPos);
+}
+}
+// --- УТИЛИТЫ БЛОКОВ ---
+function createBlock(type = 'sc-action', text = '') {
+const clone = template.content.firstElementChild.cloneNode(true);
+setBlockType(clone, type);
+clone.textContent = text;
+return clone;
+}
+function setBlockType(block, type) {
+ELEMENT_TYPES.forEach(t => block.classList.remove(t));
+block.classList.add(type);
+block.dataset.type = type;
+block.dataset.placeholder = PLACEHOLDERS[type] || '';
+if (block === activeBlock) {
+typeSelect.value = type;
+}
+}
+function cycleBlockType(block, reverse = false) {
+const currentIndex = ELEMENT_TYPES.indexOf(block.dataset.type);
+const step = reverse ? -1 : 1;
+const nextIndex = (currentIndex + step + ELEMENT_TYPES.length) % ELEMENT_TYPES.length;
+setBlockType(block, ELEMENT_TYPES[nextIndex]);
+}
+function focusBlock(block, atEnd = true) {
+if (!block) return;
+block.focus();
+activeBlock = block;
+typeSelect.value = block.dataset.type;
+const range = document.createRange();
+const selection = window.getSelection();
+range.selectNodeContents(block);
+range.collapse(!atEnd);
+selection.removeAllRanges();
+selection.addRange(range);
+}
+// --- АВТОСОХРАНЕНИЕ КАЖДЫЕ 5 МИНУТ ---
+function markDirty() {
+if (!isDirty) {
+isDirty = true;
+saveStatus.textContent = 'Есть несохраненные правки';
+}
+}
+function saveToStorage(force = false) {
+if (!isDirty && !force) return;
+const blocks = getAllBlocks().map(el => ({
+type: el.dataset.type,
+text: el.textContent
+}));
+try {
+localStorage.setItem(STORAGE_KEY, JSON.stringify(blocks));
+isDirty = false;
+const now = new Date();
+const hh = String(now.getHours()).padStart(2, '0');
+const mm = String(now.getMinutes()).padStart(2, '0');
+saveStatus.textContent = 'Сохранено в ' + hh + ':' + mm;
+} catch (err) {
+saveStatus.textContent = 'Ошибка сохранения';
+}
+}
+function loadFromStorage() {
+try {
+const raw = localStorage.getItem(STORAGE_KEY);
+if (!raw) return false;
+const blocks = JSON.parse(raw);
+if (!Array.isArray(blocks) || blocks.length === 0) return false;
+pagesContainer.innerHTML = '';
+const firstPage = createPageElement(1);
+pagesContainer.appendChild(firstPage);
+blocks.forEach(item => {
+const type = ELEMENT_TYPES.includes(item.type) ? item.type : 'sc-action';
+firstPage.appendChild(createBlock(type, item.text || ''));
+});
+paginate();
+isDirty = false;
+saveStatus.textContent = 'Загружено из памяти';
+return true;
+} catch (err) {
+return false;
+}
+}
+setInterval(() => {
+saveToStorage(false);
+}, AUTOSAVE_INTERVAL_MS);
+window.addEventListener('beforeunload', e => {
+if (isDirty) {
+e.preventDefault();
+e.returnValue = '';
+}
+});
+document.addEventListener('keydown', e => {
+if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
+e.preventDefault();
+saveToStorage(true);
+}
+});
+// --- АВТОДОПОЛНЕНИЕ ПЕРСОНАЖЕЙ, РАСШИРЕНИЙ, ЛОКАЦИЙ И ВРЕМЕНИ СУТОК ---
+function getUniqueCharacters(excludeBlock) {
+names = new Set();
+getAllBlocks().forEach(el => {
+if (el.dataset.type === 'sc-character' && el !== excludeBlock) {
+const cleanName = el.textContent.trim().replace(/\s*\(.*?\)$/, '').toUpperCase();
+if (cleanName) names.add(cleanName);
+}
+});
+return Array.from(names).sort();
+}
+function getUniqueLocations(excludeBlock) {
+locations = new Set();
+getAllBlocks().forEach(el => {
+if (el.dataset.type === 'sc-heading' && el !== excludeBlock) {
+let text = el.textContent.trim().toUpperCase();
+text = text.replace(SCENE_PREFIX_REGEX, '');
+const dashIndex = text.search(/\s+[-–—]\s*/);
+if (dashIndex !== -1) {
+text = text.slice(0, dashIndex);
+}
+text = text.trim();
+if (text) locations.add(text);
+}
+});
+return Array.from(locations).sort();
+}
+function hideAutocomplete() {
+autocompleteList.hidden = true;
+autocompleteList.innerHTML = '';
+selectedSuggestionIndex = -1;
+currentSuggestions = [];
+}
+function updateAutocomplete(block) {
+if (!block) {
+hideAutocomplete();
+return;
+}
+const type = block.dataset.type;
+// 1. Персонажи и расширения после "("
+if (type === 'sc-character') {
+const rawText = block.textContent.toUpperCase();
+const openParenIndex = rawText.indexOf('(');
+if (openParenIndex !== -1) {
+const charNamePart = rawText.slice(0, openParenIndex).trim();
+const extQuery = rawText.slice(openParenIndex);
+if (!charNamePart || extQuery.endsWith(')')) {
+hideAutocomplete();
+return;
+}
+const isCyrillic = /[А-ЯЁ]/.test(charNamePart);
+const extList = isCyrillic ? CHAR_EXT_RU : CHAR_EXT_EN;
+const extMatches = extList.filter(ext => ext.startsWith(extQuery));
+if (extMatches.length === 0) {
+hideAutocomplete();
+return;
+}
+currentSuggestions = extMatches.map(ext => ({
+label: ext,
+value: charNamePart + ' ' + ext,
+keepOpen: false
+}));
+renderAutocomplete(block);
+return;
+}
+const query = rawText.trim();
+if (!query) {
+hideAutocomplete();
+return;
+}
+const matches = getUniqueCharacters(block).filter(
+name => name.startsWith(query) && name !== query
+);
+if (matches.length === 0) {
+hideAutocomplete();
+return;
+}
+currentSuggestions = matches.map(name => ({
+label: name,
+value: name,
+keepOpen: false
+}));
+renderAutocomplete(block);
+return;
+}
+// 2. Локации и время суток в заголовках сцен
+if (type === 'sc-heading') {
+const rawText = block.textContent.toUpperCase();
+const prefixMatch = rawText.match(SCENE_PREFIX_REGEX);
+if (!prefixMatch) {
+hideAutocomplete();
+return;
+}
+const dashMatch = rawText.match(/^(.?\s+[-–—]\s)(.*)$/);
+if (dashMatch) {
+const beforeTime = dashMatch[1];
+const timeQuery = dashMatch[2].trim();
+const isCyrillic = /[А-ЯЁ]/.test(beforeTime);
+const timeList = isCyrillic ? TIME_OF_DAY_RU : TIME_OF_DAY_EN;
+const timeMatches = timeList.filter(t => {
+if (!timeQuery) return true;
+return t.startsWith(timeQuery) && t !== timeQuery;
+});
+if (timeMatches.length === 0) {
+hideAutocomplete();
+return;
+}
+currentSuggestions = timeMatches.map(t => ({
+label: t,
+value: beforeTime + t,
+keepOpen: false
+}));
+renderAutocomplete(block);
+return;
+}
+const prefix = prefixMatch[0];
+const locationQuery = rawText.slice(prefix.length).trim();
+const matches = getUniqueLocations(block).filter(loc => {
+if (!locationQuery) return true;
+return loc.startsWith(locationQuery) && loc !== locationQuery;
+});
+if (matches.length === 0) {
+hideAutocomplete();
+return;
+}
+currentSuggestions = matches.map(loc => ({
+label: loc,
+value: prefix + loc + ' - ',
+keepOpen: true
+}));
+renderAutocomplete(block);
+return;
+}
+hideAutocomplete();
+}
+function renderAutocomplete(block) {
+autocompleteList.innerHTML = '';
+currentSuggestions.forEach((item, idx) => {
+const li = document.createElement('li');
+li.textContent = item.label;
+if (idx === selectedSuggestionIndex) {
+li.classList.add('is-selected');
+}
+li.addEventListener('mousedown', e => {
+e.preventDefault();
+applySuggestion(block, item);
+});
+autocompleteList.appendChild(li);
+});
+const rect = block.getBoundingClientRect();
+autocompleteList.style.left = rect.left + 'px';
+autocompleteList.style.top = (rect.bottom + 4) + 'px';
+autocompleteList.hidden = false;
+}
+function applySuggestion(block, item) {
+block.textContent = item.value;
+hideAutocomplete();
+focusBlock(block, true);
+paginate();
+markDirty();
+if (item.keepOpen) {
+updateAutocomplete(block);
+}
+}
+// --- ЭКСПОРТ И ИМПОРТ FOUNTAIN (.fountain) ---
+function exportToFountain() {
+const blocks = getAllBlocks();
+const lines = [];
+blocks.forEach((el, index) => {
+const type = el.dataset.type;
+const text = el.textContent.trim();
+if (!text) return;
+if (type === 'sc-heading') {
+const needsDot = !SCENE_PREFIX_REGEX.test(text);
+lines.push((index > 0 ? '\n' : '') + (needsDot ? '.' + text.toUpperCase() : text.toUpperCase()));
+} else if (type === 'sc-shot') {
+lines.push('\n.' + text.toUpperCase());
+} else if (type === 'sc-action') {
+lines.push('\n' + text);
+} else if (type === 'sc-character') {
+lines.push('\n' + text.toUpperCase());
+} else if (type === 'sc-parenthetical') {
+const wrapped = text.startsWith('(') ? text : '(' + text + ')';
+lines.push(wrapped);
+} else if (type === 'sc-dialogue') {
+lines.push(text);
+} else if (type === 'sc-transition') {
+const upper = text.toUpperCase();
+const formatted = upper.endsWith(':') ? upper : '> ' + upper;
+lines.push('\n' + formatted);
+}
+});
+const content = lines.join('\n').trim() + '\n';
+const blob = new Blob([content], { type: 'text/plain;charset=utf-8' });
+const url = URL.createObjectURL(blob);
+const link = document.createElement('a');
+link.href = url;
+link.download = 'screenplay.fountain';
+link.click();
+URL.revokeObjectURL(url);
+}
+function importFromFountain(rawText) {
+const normalized = rawText.replace(/\r\n/g, '\n');
+const lines = normalized.split('\n');
+const parsedBlocks = [];
+let inDialogueBlock = false;
+lines.forEach(rawLine => {
+const line = rawLine.trim();
+if (!line) {
+inDialogueBlock = false;
+return;
+}
+if (line.startsWith('.') && !line.startsWith('..')) {
+const clean = line.slice(1).trim();
+const isScene = SCENE_PREFIX_REGEX.test(clean);
+parsedBlocks.push({ type: isScene ? 'sc-heading' : 'sc-shot', text: clean });
+inDialogueBlock = false;
+return;
+}
+if (SCENE_PREFIX_REGEX.test(line)) {
+parsedBlocks.push({ type: 'sc-heading', text: line });
+inDialogueBlock = false;
+return;
+}
+if (line.startsWith('>') && !line.endsWith('<')) {
+parsedBlocks.push({ type: 'sc-transition', text: line.slice(1).trim() });
+inDialogueBlock = false;
+return;
+}
+if (/^[А-ЯA-Z0-9\s]+:$/.test(line) && line === line.toUpperCase()) {
+const isShot = /^(CLOSE ON|ANGLE ON|WIDE ON|FLASHBACK|MONTAGE|КРУПНО|ВСТАВКА|МОНТАЖ):$/i.test(line);
+parsedBlocks.push({ type: isShot ? 'sc-shot' : 'sc-transition', text: line });
+inDialogueBlock = false;
+return;
+}
+if (inDialogueBlock && line.startsWith('(') && line.endsWith(')')) {
+parsedBlocks.push({ type: 'sc-parenthetical', text: line });
+return;
+}
+if (inDialogueBlock) {
+parsedBlocks.push({ type: 'sc-dialogue', text: line });
+return;
+}
+if (line === line.toUpperCase() && /[А-ЯA-ZЁ]/i.test(line) && !line.startsWith('!')) {
+const cleanChar = line.startsWith('@') ? line.slice(1).trim() : line;
+parsedBlocks.push({ type: 'sc-character', text: cleanChar });
+inDialogueBlock = true;
+return;
+}
+const cleanAction = line.startsWith('!') ? line.slice(1).trim() : line;
+parsedBlocks.push({ type: 'sc-action', text: cleanAction });
+});
+if (parsedBlocks.length > 0) {
+pagesContainer.innerHTML = '';
+const firstPage = createPageElement(1);
+pagesContainer.appendChild(firstPage);
+parsedBlocks.forEach(item => {
+firstPage.appendChild(createBlock(item.type, item.text));
+});
+paginate();
+const firstBlock = firstPage.querySelector('.sc-element');
+if (firstBlock) focusBlock(firstBlock, true);
+saveToStorage(true);
+}
+}
+// --- ОБРАБОТЧИКИ СОБЫТИЙ РЕДАКТОРА ---
+pagesContainer.addEventListener('focusin', e => {
+const block = e.target.closest('.sc-element');
+if (block) {
+activeBlock = block;
+typeSelect.value = block.dataset.type;
+updateAutocomplete(block);
+}
+});
+pagesContainer.addEventListener('input', e => {
+const block = e.target.closest('.sc-element');
+if (!block) return;
+if (block.textContent === '' && block.innerHTML !== '') {
+block.innerHTML = '';
+}
+if (block.dataset.type === 'sc-action') {
+const text = block.textContent.trim();
+if (/^(ИНТ.|НАТ.|INT.|EXT.)\s/i.test(text)) {
+setBlockType(block, 'sc-heading');
+}
+}
+// Автоматическая заглавная буква для начала нового предложения
+applySentenceCase(block);
+selectedSuggestionIndex = -1;
+updateAutocomplete(block);
+paginate();
+markDirty();
+});
+pagesContainer.addEventListener('keydown', e => {
+const block = e.target.closest('.sc-element');
+if (!block) return;
+if (!autocompleteList.hidden && currentSuggestions.length > 0) {
+if (e.key === 'ArrowDown') {
+e.preventDefault();
+selectedSuggestionIndex = (selectedSuggestionIndex + 1) % currentSuggestions.length;
+renderAutocomplete(block);
+return;
+}
+if (e.key === 'ArrowUp') {
+e.preventDefault();
+selectedSuggestionIndex = (selectedSuggestionIndex - 1 + currentSuggestions.length) % currentSuggestions.length;
+renderAutocomplete(block);
+return;
+}
+if ((e.key === 'Enter' || e.key === 'Tab') && selectedSuggestionIndex >= 0) {
+e.preventDefault();
+applySuggestion(block, currentSuggestions[selectedSuggestionIndex]);
+return;
+}
+if (e.key === 'Escape') {
+e.preventDefault();
+hideAutocomplete();
+return;
+}
+}
+if (e.key === 'Tab') {
+e.preventDefault();
+hideAutocomplete();
+cycleBlockType(block, e.shiftKey);
+paginate();
+markDirty();
+return;
+}
+if (e.key === 'Enter' && !e.shiftKey) {
+e.preventDefault();
+hideAutocomplete();
+const currentType = block.dataset.type;
+const isEmpty = block.textContent.trim() === '';
+if (isEmpty) {
+cycleBlockType(block, false);
+paginate();
+markDirty();
+return;
+}
+if (currentType === 'sc-parenthetical') {
+let txt = block.textContent.trim();
+if (!txt.startsWith('(')) txt = '(' + txt;
+if (!txt.endsWith(')')) txt = txt + ')';
+block.textContent = txt;
+}
+const nextType = ENTER_TRANSITIONS[currentType] || 'sc-action';
+const newBlock = createBlock(nextType, '');
+block.after(newBlock);
+focusBlock(newBlock, true);
+paginate();
+markDirty();
+return;
+}
+// Удаление пустого блока по Backspace (с поддержкой перехода на предыдущую страницу)
+if (e.key === 'Backspace' && block.textContent === '') {
+const allBlocks = getAllBlocks();
+const currentIndex = allBlocks.indexOf(block);
+if (currentIndex > 0) {
+e.preventDefault();
+hideAutocomplete();
+const prevBlock = allBlocks[currentIndex - 1];
+block.remove();
+paginate();
+focusBlock(prevBlock, true);
+markDirty();
+}
+}
+});
+pagesContainer.addEventListener('paste', e => {
+e.preventDefault();
+const text = (e.clipboardData || window.clipboardData).getData('text/plain');
+document.execCommand('insertText', false, text.replace(/\r?\n/g, ' '));
+});
+document.addEventListener('click', e => {
+if (!autocompleteList.contains(e.target) && e.target !== activeBlock) {
+hideAutocomplete();
+}
+});
+// --- СОБЫТИЯ ПАНЕЛИ ИНСТРУМЕНТОВ ---
+typeSelect.addEventListener('change', () => {
+if (activeBlock) {
+setBlockType(activeBlock, typeSelect.value);
+focusBlock(activeBlock, true);
+paginate();
+markDirty();
+}
+});
+document.getElementById('btn-new').addEventListener('click', () => {
+if (confirm('Очистить текущий сценарий и начать новый?')) {
+pagesContainer.innerHTML = '';
+const firstPage = createPageElement(1);
+const firstBlock = createBlock('sc-heading', '');
+firstPage.appendChild(firstBlock);
+pagesContainer.appendChild(firstPage);
+updatePageNumbers();
+focusBlock(firstBlock, true);
+saveToStorage(true);
+}
+});
+document.getElementById('btn-save').addEventListener('click', () => {
+saveToStorage(true);
+});
+document.getElementById('btn-export-fountain').addEventListener('click', exportToFountain);
+document.getElementById('btn-import-fountain').addEventListener('click', () => {
+fileInput.click();
+});
+fileInput.addEventListener('change', e => {
+const file = e.target.files[0];
+if (!file) return;
+const reader = new FileReader();
+reader.onload = event => {
+importFromFountain(event.target.result);
+fileInput.value = '';
+};
+reader.readAsText(file, 'UTF-8');
+});
+document.getElementById('btn-print').addEventListener('click', () => {
+window.print();
+});
+// --- ИНИЦИАЛИЗАЦИЯ ---
+const restored = loadFromStorage();
+const initialBlock = pagesContainer.querySelector('.sc-element');
+if (initialBlock) {
+focusBlock(initialBlock, !restored);
+}
+});
+</script>
+
+</body>
+</html>
